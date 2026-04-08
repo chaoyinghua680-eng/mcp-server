@@ -4,6 +4,8 @@ import { NATIVE_HOST, STORAGE_KEYS, ERROR_MESSAGES, SUCCESS_MESSAGES } from '@/c
 import { handleCallTool } from './tools';
 import { listPublished, getFlow } from './record-replay/flow-store';
 import { acquireKeepalive } from './keepalive-manager';
+import { listDataScripts } from './datascript/store';
+import { executeDataScriptByName } from './datascript/executor';
 
 const LOG_PREFIX = '[NativeHost]';
 
@@ -406,6 +408,64 @@ export function connectNativeHost(port: number = NATIVE_HOST.DEFAULT_PORT): bool
             payload: { status: 'error', error: error?.message || String(error) },
           });
         }
+      } else if (message.type === NativeMessageType.LIST_DATASCRIPTS && message.requestId) {
+        // ===== DataScript: List enabled scripts for dynamic MCP tool registration =====
+        const requestId = message.requestId;
+        try {
+          const scripts = await listDataScripts(true); // enabled only
+          const items = scripts.map((ds) => ({
+            name: ds.name,
+            description: ds.description,
+            inputSchema: ds.inputSchema,
+            matches: ds.matches,
+            outputDescription: ds.outputDescription,
+          }));
+          nativePort?.postMessage({
+            responseToRequestId: requestId,
+            payload: { status: 'success', items },
+          });
+        } catch (error: any) {
+          nativePort?.postMessage({
+            responseToRequestId: requestId,
+            payload: { status: 'error', error: error?.message || String(error) },
+          });
+        }
+      } else if (message.type === NativeMessageType.EXECUTE_DATASCRIPT && message.requestId) {
+        // ===== DataScript: Execute a script by name =====
+        const requestId = message.requestId;
+        try {
+          const { scriptName, args: scriptArgs } = message.payload || {};
+          if (!scriptName) throw new Error('scriptName is required');
+          const result = await executeDataScriptByName(scriptName, scriptArgs || {});
+          if (result.success) {
+            nativePort?.postMessage({
+              responseToRequestId: requestId,
+              payload: {
+                status: 'success',
+                data: {
+                  content: [{ type: 'text', text: JSON.stringify(result.data) }],
+                  isError: false,
+                },
+              },
+            });
+          } else {
+            nativePort?.postMessage({
+              responseToRequestId: requestId,
+              payload: {
+                status: 'success',
+                data: {
+                  content: [{ type: 'text', text: `DataScript execution error: ${result.error}` }],
+                  isError: true,
+                },
+              },
+            });
+          }
+        } catch (error: any) {
+          nativePort?.postMessage({
+            responseToRequestId: requestId,
+            payload: { status: 'error', error: error?.message || String(error) },
+          });
+        }
       } else if (message.type === NativeMessageType.SERVER_STARTED) {
         const port = message.payload?.port;
         currentServerStatus = {
@@ -461,6 +521,21 @@ export function connectNativeHost(port: number = NATIVE_HOST.DEFAULT_PORT): bool
     console.warn(ERROR_MESSAGES.NATIVE_CONNECTION_FAILED, error);
     nativePort = null;
     return false;
+  }
+}
+
+/**
+ * Notify the native MCP server that the DataScript list has changed.
+ * The server will forward a notifications/tools/list_changed to all MCP clients.
+ * Fire-and-forget — safe to call without awaiting.
+ */
+export function notifyDataScriptsChanged(): void {
+  if (nativePort) {
+    try {
+      nativePort.postMessage({ type: NativeMessageType.DATASCRIPTS_CHANGED });
+    } catch {
+      // Best-effort: ignore if port is disconnecting
+    }
   }
 }
 

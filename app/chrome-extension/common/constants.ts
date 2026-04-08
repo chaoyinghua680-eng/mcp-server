@@ -227,6 +227,8 @@ export const STORAGE_KEYS = {
   VECTOR_INDEX: 'vectorIndex',
   USERSCRIPTS: 'userscripts',
   USERSCRIPTS_DISABLED: 'userscripts_disabled',
+  // DataScript storage keys
+  DATASCRIPTS: 'datascripts',
   // Record & Replay storage keys
   RR_FLOWS: 'rr_flows',
   RR_RUNS: 'rr_runs',

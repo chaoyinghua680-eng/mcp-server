@@ -22,7 +22,7 @@ import { SSEServerTransport } from '@modelcontextprotocol/sdk/server/sse.js';
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
 import { randomUUID } from 'node:crypto';
 import { isInitializeRequest } from '@modelcontextprotocol/sdk/types.js';
-import { getMcpServer } from '../mcp/mcp-server';
+import { createMcpServer, activeMcpServers, setMcpServer } from '../mcp/mcp-server';
 import { AgentStreamManager } from '../agent/stream-manager';
 import { AgentChatService } from '../agent/chat-service';
 import { CodexEngine } from '../agent/engines/codex';
@@ -168,26 +168,34 @@ export class Server {
     // SSE endpoint
     this.fastify.get('/sse', async (_, reply) => {
       try {
-        reply.raw.writeHead(HTTP_STATUS.OK, {
-          'Content-Type': 'text/event-stream',
-          'Cache-Control': 'no-cache',
-          Connection: 'keep-alive',
-        });
+        // Hijack must come first — tells Fastify to stop managing this response
+        reply.hijack();
 
         const transport = new SSEServerTransport('/messages', reply.raw);
         this.transportsMap.set(transport.sessionId, transport);
 
+        // Each SSE connection gets its own Server instance.
+        // MCP SDK binds Server 1:1 to Transport, so reusing a single instance
+        // across reconnects causes "already connected" errors.
+        const server = createMcpServer();
+        activeMcpServers.add(server);
+        // Keep legacy export pointing at the latest instance
+        setMcpServer(server);
+
         reply.raw.on('close', () => {
           this.transportsMap.delete(transport.sessionId);
+          activeMcpServers.delete(server);
+          setMcpServer(null, server); // only clears pointer if it still refers to this instance
         });
 
-        const server = getMcpServer();
         await server.connect(transport);
-
-        reply.raw.write(':\n\n');
       } catch (error) {
-        if (!reply.sent) {
-          reply.code(HTTP_STATUS.INTERNAL_SERVER_ERROR).send(ERROR_MESSAGES.INTERNAL_SERVER_ERROR);
+        require('node:fs').appendFileSync(
+          '/tmp/mcp-sse-error.log',
+          `[${new Date().toISOString()}] ${(error as any)?.stack || error}\n`,
+        );
+        if (!reply.raw.writableEnded) {
+          reply.raw.end();
         }
       }
     });
@@ -235,7 +243,7 @@ export class Server {
             this.transportsMap.delete(transport.sessionId);
           }
         };
-        await getMcpServer().connect(transport);
+        await createMcpServer().connect(transport);
       } else {
         reply.code(HTTP_STATUS.BAD_REQUEST).send({ error: ERROR_MESSAGES.INVALID_MCP_REQUEST });
         return;

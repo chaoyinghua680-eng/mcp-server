@@ -18,6 +18,71 @@ export enum NativeMessageType {
   ENSURE_NATIVE = 'ensure_native',
   PING_NATIVE = 'ping_native',
   DISCONNECT_NATIVE = 'disconnect_native',
+  // DataScript message types
+  LIST_DATASCRIPTS = 'list_datascripts',
+  EXECUTE_DATASCRIPT = 'execute_datascript',
+  DATASCRIPT_MANAGE = 'datascript_manage',
+  DATASCRIPTS_CHANGED = 'datascripts_changed',
+}
+
+// ============================================================
+// DataScript Types (custom scripts → independent MCP tools)
+// ============================================================
+
+/**
+ * Schema for a single input parameter of a DataScript tool.
+ */
+export interface DataScriptParamSchema {
+  type: 'string' | 'number' | 'boolean' | 'array' | 'object';
+  description: string;
+  enum?: string[];
+  default?: any;
+}
+
+/**
+ * A DataScript defines a user-created JS script that:
+ * - Binds to specific website(s) via URL match patterns
+ * - Runs in the real browser context with full login-state access
+ * - Auto-registers as an independent MCP tool
+ * - Can be called by LLM agents with structured input/output
+ */
+export interface DataScript {
+  /** Unique identifier */
+  id: string;
+  /** MCP tool name (e.g. "get_taobao_order"). Must be unique, lowercase, underscored. */
+  name: string;
+  /** MCP tool description (shown to LLM) */
+  description: string;
+  /** JavaScript source code */
+  script: string;
+  /** URL match patterns (Chrome match pattern syntax) */
+  matches: string[];
+  /** URL exclude patterns */
+  excludes: string[];
+  /** Whether this script is enabled */
+  enabled: boolean;
+  /** MCP tool input schema — defines what args the LLM can pass */
+  inputSchema: {
+    type: 'object';
+    properties: Record<string, DataScriptParamSchema>;
+    required: string[];
+  };
+  /** Human-readable description of the return value (for LLM context) */
+  outputDescription?: string;
+  /** Execution timeout in ms (default 30000) */
+  timeout: number;
+  /** Number of retry attempts on failure (default 0) */
+  retryCount: number;
+  /** Created timestamp */
+  createdAt: number;
+  /** Last updated timestamp */
+  updatedAt: number;
+  /** Last execution timestamp */
+  lastExecutedAt?: number;
+  /** Last execution error */
+  lastError?: string;
+  /** Execution count */
+  executeCount: number;
 }
 
 export interface NativeMessage<P = any, E = any> {

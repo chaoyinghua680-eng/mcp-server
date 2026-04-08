@@ -4,6 +4,7 @@ import { v4 as uuidv4 } from 'uuid';
 import { NativeMessageType } from 'chrome-mcp-shared';
 import { TIMEOUTS } from './constant';
 import fileHandler from './file-handler';
+import { broadcastToolListChanged } from './mcp/mcp-server';
 
 interface PendingRequest {
   resolve: (value: any) => void;
@@ -131,6 +132,14 @@ export class NativeMessagingHost {
           break;
         case 'file_operation':
           await this.handleFileOperation(message);
+          break;
+        case NativeMessageType.DATASCRIPTS_CHANGED:
+          // Broadcast tool-list-changed to ALL active SSE clients.
+          // The cache is NOT cleared here — it stays at the last known good state
+          // to prevent a race window where concurrent call_tool requests would
+          // miss the cache and fall through to native tool dispatch.
+          // The cache will be atomically updated on the next list_tools request.
+          await broadcastToolListChanged();
           break;
         default:
           // Double check when message type is not supported

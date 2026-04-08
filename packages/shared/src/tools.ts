@@ -40,6 +40,9 @@ export const TOOL_NAMES = {
     PERFORMANCE_ANALYZE_INSIGHT: 'performance_analyze_insight',
     GIF_RECORDER: 'chrome_gif_recorder',
   },
+  DATASCRIPT: {
+    MANAGE: 'datascript_manage',
+  },
   RECORD_REPLAY: {
     FLOW_RUN: 'record_replay_flow_run',
     LIST_PUBLISHED: 'record_replay_list_published',
@@ -1392,6 +1395,36 @@ export const TOOL_SCHEMAS: Tool[] = [
               description: 'How long overlays remain visible in ms (default: 1500).',
             },
           },
+        },
+      },
+      required: ['action'],
+    },
+  },
+  {
+    name: TOOL_NAMES.DATASCRIPT.MANAGE,
+    description:
+      'Manage DataScript: custom browser-side data extraction scripts that auto-register as independent MCP tools. ' +
+      'Each DataScript runs in the real browser context with full login-state access (cookies, session, tokens). ' +
+      'Use action="create" to define a new script, action="list" to see all scripts, action="delete" to remove one, action="update" to modify.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        action: {
+          type: 'string',
+          enum: ['create', 'list', 'get', 'update', 'delete', 'test'],
+          description:
+            'Operation to perform. "test" runs the script once on the current matching tab without saving.',
+        },
+        args: {
+          type: 'object',
+          description:
+            'Arguments for the action.\n' +
+            '- create: { name (required, MCP tool name e.g. "get_bilibili_hot"), description (required), script (required, JS code), matches (required, URL patterns e.g. ["*://*.bilibili.com/*"]), inputSchema?: { properties, required }, outputDescription?, timeout?, retryCount? }\n' +
+            '- list: {} (no args needed)\n' +
+            '- get: { id (required) }\n' +
+            '- update: { id (required), ...fields to update }\n' +
+            '- delete: { id (required) }\n' +
+            '- test: { id (required), testArgs?: object }',
         },
       },
       required: ['action'],
